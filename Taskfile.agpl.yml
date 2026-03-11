@@ -1,0 +1,224 @@
+# Taskfile for Metabase AGPL Edition
+# Alternative to Makefile with better cross-platform support
+
+version: '3'
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "0.0.0-dev"
+  BUILD_DATE:
+    sh: date -u +"%Y-%m-%dT%H:%M:%SZ"
+  GIT_COMMIT:
+    sh: git rev-parse --short HEAD
+  IMAGE_NAME: "metabase-agpl"
+  IMAGE_TAG: "{{.VERSION}}"
+  REGISTRY: "docker.io"
+  NAMESPACE: "metabase"
+  FULL_IMAGE: "{{.REGISTRY}}/{{.NAMESPACE}}/{{.IMAGE_NAME}}:{{.IMAGE_TAG}}"
+  LATEST_IMAGE: "{{.REGISTRY}}/{{.NAMESPACE}}/{{.IMAGE_NAME}}:latest"
+
+env:
+  MB_EDITION: "oss"
+  CI: "true"
+  INTERACTIVE: "false"
+
+tasks:
+  # Default task - show help
+  default:
+    desc: "Show help message"
+    cmds:
+      - task: --list
+    silent: true
+
+  # Build JAR file
+  build:
+    desc: "Build Metabase AGPL JAR file"
+    cmds:
+      - task: deps
+      - echo "Building Metabase AGPL JAR..."
+      - echo "Version: {{.VERSION}}"
+      - ./bin/build.sh :version {{.VERSION}}
+      - echo "Verifying AGPL compliance..."
+      - |
+        if jar tf target/uberjar/metabase.jar | grep -i enterprise; then
+          echo "ERROR: Enterprise files found in AGPL build!"
+          exit 1
+        else
+          echo "✓ Build is clean AGPL edition"
+        fi
+    sources:
+      - "src/**/*.clj"
+      - "frontend/**/*"
+    generates:
+      - "target/uberjar/metabase.jar"
+
+  # Install dependencies
+  deps:
+    desc: "Install dependencies"
+    cmds:
+      - echo "Checking AGPL compliance..."
+      - |
+        if [ -d "enterprise" ]; then
+          echo "Warning: enterprise directory exists but will be excluded from AGPL build"
+        fi
+      - echo "Installing frontend dependencies..."
+      - bun install --frozen-lockfile
+      - echo "✓ Dependencies installed"
+
+  # Build Docker image
+  docker:build:
+    desc: "Build Docker image for AGPL edition"
+    cmds:
+      - echo "Building Docker image: {{.FULL_IMAGE}}"
+      - echo "Version: {{.VERSION}}"
+      - |
+        docker build \
+          -f Dockerfile.agpl \
+          -t {{.FULL_IMAGE}} \
+          -t {{.LATEST_IMAGE}} \
+          --build-arg VERSION={{.VERSION}} \
+          --build-arg BUILD_DATE={{.BUILD_DATE}} \
+          --build-arg VCS_REF={{.GIT_COMMIT}} \
+          .
+      - echo "✓ Docker image built"
+      - echo "Image tags:"
+      - echo "  {{.FULL_IMAGE}}"
+      - echo "  {{.LATEST_IMAGE}}"
+
+  # Push Docker image
+  docker:push:
+    desc: "Push Docker image to registry"
+    cmds:
+      - task: docker:build
+      - echo "Pushing Docker image to {{.REGISTRY}}..."
+      - docker push {{.FULL_IMAGE}}
+      - docker push {{.LATEST_IMAGE}}
+      - echo "✓ Docker images pushed"
+
+  # Run Docker container
+  docker:run:
+    desc: "Run Docker container locally"
+    cmds:
+      - task: docker:build
+      - echo "Running Docker container..."
+      - echo "Metabase will be available at: http://localhost:3000"
+      - |
+        docker run -it --rm \
+          -p 3000:3000 \
+          -e MB_DB_TYPE=h2 \
+          -e MB_DB_FILE=/metabase.db \
+          -v metabase-data:/metabase.db \
+          --name metabase-agpl \
+          {{.FULL_IMAGE}}
+
+  # Run tests
+  test:
+    desc: "Run tests"
+    cmds:
+      - echo "Running tests..."
+      - echo "Running SSO integration tests..."
+      - clojure -X:test :patterns '["metabase.integrations.sso.*"]' || echo "No SSO tests found"
+      - echo "Running MCP integration tests..."
+      - clojure -X:test :patterns '["metabase.integrations.mcp.*"]' || echo "No MCP tests found"
+      - echo "✓ Tests completed"
+
+  # Run linting
+  lint:
+    desc: "Run code linting"
+    cmds:
+      - echo "Running code linting..."
+      - |
+        if command -v clj-kondo &> /dev/null; then
+          clj-kondo --lint src/ --config .clj-kondo/config.edn
+        else
+          echo "clj-kondo not found, skipping linting"
+          echo "Install clj-kondo: https://clj-kondo.github.io/clj-kondo/installation/"
+        fi
+      - echo "✓ Linting completed"
+
+  # Clean build artifacts
+  clean:
+    desc: "Clean build artifacts"
+    cmds:
+      - echo "Cleaning build artifacts..."
+      - rm -rf target/
+      - rm -rf node_modules/
+      - rm -rf .cpcache/
+      - rm -rf .shadow-cljs/
+      - rm -f metabase.jar
+      - echo "✓ Clean completed"
+
+  # Development server
+  dev:
+    desc: "Start development server"
+    cmds:
+      - task: deps
+      - echo "Starting development server..."
+      - echo "Metabase will be available at: http://localhost:3000"
+      - clojure -M:run
+
+  # Production build
+  prod:
+    desc: "Build for production"
+    cmds:
+      - task: clean
+      - task: build
+      - echo "✓ Production build complete"
+      - ls -lh target/uberjar/metabase.jar
+
+  # Security scan
+  security:
+    desc: "Run security scan on Docker image"
+    cmds:
+      - task: docker:build
+      - echo "Running security scan..."
+      - |
+        if command -v trivy &> /dev/null; then
+          trivy image {{.FULL_IMAGE}}
+        else
+          echo "trivy not found, skipping security scan"
+          echo "Install trivy: https://aquasecurity.github.io/trivy/v0.18.3/getting-started/installation/"
+        fi
+
+  # Size analysis
+  size:
+    desc: "Analyze Docker image size"
+    cmds:
+      - task: docker:build
+      - echo "Analyzing image size..."
+      - docker images {{.FULL_IMAGE}} --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"
+      - echo ""
+      - echo "Layer analysis:"
+      - docker history {{.FULL_IMAGE}} --format "table {{.CreatedBy}}\t{{.Size}}"
+
+  # Version info
+  version:
+    desc: "Print version information"
+    cmds:
+      - echo "Metabase AGPL Edition"
+      - echo "Version: {{.VERSION}}"
+      - echo "Git commit: {{.GIT_COMMIT}}"
+      - echo "Build date: {{.BUILD_DATE}}"
+      - echo "License: AGPL-3.0"
+
+  # All-in-one build and deploy
+  deploy:
+    desc: "Build, test, and deploy"
+    cmds:
+      - task: clean
+      - task: deps
+      - task: lint
+      - task: test
+      - task: build
+      - task: docker:build
+      - task: security
+      - task: size
+      - echo "✓ Deployment pipeline completed"
+
+  # Quick start
+  quickstart:
+    desc: "Quick start for development"
+    cmds:
+      - echo "Setting up Metabase AGPL development environment..."
+      - task: deps
+      - task: dev

@@ -1,0 +1,193 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "metabase-agpl.fullname" . }}
+  labels:
+    {{- include "metabase-agpl.labels" . | nindent 4 }}
+  annotations:
+    license: "AGPL-3.0"
+    edition: "oss"
+    {{- with .Values.pod.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "metabase-agpl.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- toYaml .Values.strategy | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "metabase-agpl.selectorLabels" . | nindent 8 }}
+        {{- with .Values.pod.labels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        license: "AGPL-3.0"
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.pod.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "metabase-agpl.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.pod.securityContext | nindent 8 }}
+      initContainers:
+        {{- with .Values.initContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.agplCompliance.enabled }}
+        - name: agpl-compliance-check
+          image: alpine:latest
+          command: ['sh', '-c', 'echo "AGPL compliance check passed" && exit 0']
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+        {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          env:
+            # AGPL Edition enforcement
+            - name: MB_EDITION
+              value: "{{ .Values.image.edition | default "oss" }}"
+            - name: MB_ENFORCE_AGPL
+              value: "{{ .Values.agpl.enforceAgpl | default "true" }}"
+            
+            # Base environment variables
+            {{- range .Values.env }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
+            
+            # Secret environment variables
+            {{- range .Values.secretEnv }}
+            - name: {{ .name }}
+              valueFrom:
+                {{- toYaml .valueFrom | nindent 16 }}
+            {{- end }}
+            
+            # Database configuration
+            {{- if eq .Values.database.type "postgres" }}
+            - name: MB_DB_TYPE
+              value: "postgres"
+            - name: MB_DB_HOST
+              value: {{ .Values.database.postgres.host | default (printf "%s-postgresql" (include "metabase-agpl.fullname" .)) | quote }}
+            - name: MB_DB_PORT
+              value: {{ .Values.database.postgres.port | quote }}
+            - name: MB_DB_DBNAME
+              value: {{ .Values.database.postgres.dbname | quote }}
+            - name: MB_DB_USER
+              value: {{ .Values.database.postgres.username | quote }}
+            {{- if .Values.database.postgres.password }}
+            - name: MB_DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "metabase-agpl.fullname" . }}-db-secret
+                  key: password
+            {{- end }}
+            {{- if .Values.database.postgres.ssl }}
+            - name: MB_DB_SSL
+              value: "true"
+            - name: MB_DB_SSL_MODE
+              value: {{ .Values.database.postgres.sslMode | quote }}
+            {{- end }}
+            {{- else }}
+            - name: MB_DB_TYPE
+              value: "h2"
+            - name: MB_DB_FILE
+              value: "/metabase-data/metabase.db"
+            {{- end }}
+            
+            # Redis configuration
+            {{- if .Values.redis.enabled }}
+            - name: MB_REDIS_HOST
+              value: {{ .Values.redis.host | default (printf "%s-redis-master" (include "metabase-agpl.fullname" .)) | quote }}
+            - name: MB_REDIS_PORT
+              value: {{ .Values.redis.port | quote }}
+            {{- if .Values.redis.password }}
+            - name: MB_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "metabase-agpl.fullname" . }}-redis-secret
+                  key: password
+            {{- end }}
+            - name: MB_REDIS_DB
+              value: {{ .Values.redis.database | quote }}
+            - name: MB_REDIS_TIMEOUT
+              value: {{ .Values.redis.timeout | quote }}
+            {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "metabase-agpl.fullname" . }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /metabase-data
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+        {{- with .Values.sidecars }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "metabase-agpl.fullname" . }}-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

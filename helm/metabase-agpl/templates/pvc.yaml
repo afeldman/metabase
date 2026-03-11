@@ -1,0 +1,19 @@
+{{- if .Values.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "metabase-agpl.fullname" . }}-data
+  labels:
+    {{- include "metabase-agpl.labels" . | nindent 4 }}
+  annotations:
+    license: "AGPL-3.0"
+spec:
+  accessModes:
+    {{- .Values.persistence.data.accessModes | toYaml | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.data.size }}
+  {{- if .Values.persistence.data.storageClass }}
+  storageClassName: {{ .Values.persistence.data.storageClass }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,248 @@
+# Default values for Metabase AGPL Edition Helm Chart
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# AGPL Edition specific settings
+agpl:
+  enabled: true
+  edition: "oss"
+  license: "AGPL-3.0"
+  # Force AGPL mode - will fail if enterprise features are detected
+  enforceAgpl: true
+
+# Image configuration
+image:
+  repository: metabase/metabase
+  # Use metabase-agpl for AGPL specific builds
+  tag: latest
+  pullPolicy: IfNotPresent
+  # AGPL edition override - ensures OSS build
+  edition: oss
+
+# Replica count
+replicaCount: 1
+
+# Deployment strategy
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# Pod configuration
+pod:
+  annotations: {}
+  labels: {}
+  securityContext:
+    fsGroup: 2000
+    runAsUser: 1000
+    runAsNonRoot: true
+
+# Container security context
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 3000
+  annotations: {}
+  # For LoadBalancer or NodePort
+  # nodePort: 30000
+  # loadBalancerIP: ""
+
+# Ingress configuration
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: metabase.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: metabase-tls
+  #    hosts:
+  #      - metabase.local
+
+# Database configuration
+database:
+  # Use embedded H2 for development, PostgreSQL for production
+  type: "postgres"  # h2 or postgres
+  
+  # PostgreSQL configuration (if type = postgres)
+  postgres:
+    host: ""
+    port: 5432
+    dbname: "metabase"
+    username: "metabase"
+    password: ""
+    ssl: false
+    sslMode: "disable"
+    
+  # Connection pool
+  connectionPool:
+    maximumPoolSize: 15
+    minimumIdle: 5
+    connectionTimeout: 30000
+    idleTimeout: 600000
+    maxLifetime: 1800000
+
+# Redis configuration for caching
+redis:
+  enabled: false
+  host: ""
+  port: 6379
+  password: ""
+  database: 0
+  timeout: 5000
+
+# Resources
+resources:
+  requests:
+    memory: "512Mi"
+    cpu: "250m"
+  limits:
+    memory: "2Gi"
+    cpu: "1000m"
+
+# Liveness and readiness probes
+probes:
+  liveness:
+    path: /api/health
+    initialDelaySeconds: 120
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    path: /api/health
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# Environment variables
+env:
+  # Required
+  - name: MB_EDITION
+    value: "oss"
+  - name: MB_DB_TYPE
+    value: "{{ .Values.database.type }}"
+    
+  # Optional
+  - name: MB_JETTY_HOST
+    value: "0.0.0.0"
+  - name: MB_JETTY_PORT
+    value: "3000"
+  - name: MB_SITE_NAME
+    value: "Metabase AGPL"
+  - name: MB_SITE_URL
+    value: "http://localhost:3000"
+  - name: MB_ANONYMOUS_TRACKING_ENABLED
+    value: "false"
+  - name: MB_ENABLE_EMBEDDING
+    value: "true"
+  - name: MB_ENABLE_PUBLIC_SHARING
+    value: "true"
+
+# Secret environment variables (from Kubernetes secrets)
+secretEnv: []
+# - name: MB_DB_PASS
+#   valueFrom:
+#     secretKeyRef:
+#       name: metabase-secrets
+#       key: database-password
+
+# Persistent volume for H2 database or file storage
+persistence:
+  enabled: true
+  # For H2 database
+  h2:
+    enabled: false
+    size: 10Gi
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+  # For uploads and exports
+  data:
+    enabled: true
+    size: 20Gi
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    mountPath: /metabase-data
+
+# Configuration files
+configFiles: {}
+#  metabase.properties: |
+#    # Metabase configuration
+#    mb.feature.advanced_permissions=false
+#    mb.feature.audit_app=false
+
+# Service account
+serviceAccount:
+  create: true
+  annotations: {}
+  name: "metabase-agpl"
+
+# Pod disruption budget
+pdb:
+  create: false
+  minAvailable: 1
+  maxUnavailable: 1
+
+# Network policies
+networkPolicy:
+  enabled: false
+  ingress: []
+
+# Affinity
+affinity: {}
+
+# Node selector
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Topology spread constraints
+topologySpreadConstraints: []
+
+# Extra volumes
+extraVolumes: []
+extraVolumeMounts: []
+
+# Init containers
+initContainers: []
+
+# Sidecar containers
+sidecars: []
+
+# Pod annotations for monitoring
+podMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+
+# Grafana dashboard
+grafanaDashboard:
+  enabled: false
+  namespace: monitoring
+
+# Prometheus rules
+prometheusRule:
+  enabled: false
+  groups: []
+
+# AGPL compliance check (optional)
+agplCompliance:
+  enabled: true
+  checkInterval: "24h"
+  reportUrl: ""

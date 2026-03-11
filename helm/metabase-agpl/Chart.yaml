@@ -1,0 +1,48 @@
+# Metabase AGPL Edition Helm Chart
+# Deploys the AGPL (OSS) version of Metabase to Kubernetes
+
+apiVersion: v2
+name: metabase-agpl
+description: Metabase AGPL Edition - Business Intelligence and Analytics Platform
+type: application
+version: 0.1.0
+appVersion: "{{ .Values.image.tag | default "latest" }}"
+
+# AGPL License
+annotations:
+  license: "AGPL-3.0"
+  website: "https://metabase.com/"
+  source: "https://github.com/metabase/metabase"
+  description: "AGPL licensed version of Metabase without enterprise features"
+
+# Maintainers
+maintainers:
+  - name: Metabase Team
+    email: developers@metabase.com
+    url: https://metabase.com
+
+# Dependencies
+dependencies:
+  - name: postgresql
+    version: "~12.2.0"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
+    tags:
+      - database
+
+  - name: redis
+    version: "~17.0.0"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: redis.enabled
+    tags:
+      - cache
+
+# Keywords
+keywords:
+  - metabase
+  - analytics
+  - business-intelligence
+  - agpl
+  - oss
+  - dashboard
+  - reporting

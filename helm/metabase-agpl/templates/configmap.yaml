@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "metabase-agpl.fullname" . }}
+  labels:
+    {{- include "metabase-agpl.labels" . | nindent 4 }}
+  annotations:
+    license: "AGPL-3.0"
+    edition: "oss"
+data:
+  {{- range $key, $value := .Values.configFiles }}
+  {{ $key }}: |-
+    {{- $value | nindent 4 }}
+  {{- end }}
+  agpl-license.md: |-
+    # Metabase AGPL Edition
+    # License: GNU Affero General Public License v3
+    # 
+    # This deployment contains only AGPL licensed code.
+    # No enterprise features are included.
+    # 
+    # For compliance information, see:
+    # https://www.gnu.org/licenses/agpl-3.0.html
+  {{- if eq .Values.database.type "postgres" }}
+  database-config: |
+    # PostgreSQL Configuration
+    MB_DB_TYPE=postgres
+    MB_DB_HOST={{ .Values.database.postgres.host | default (printf "%s-postgresql" (include "metabase-agpl.fullname" .)) }}
+    MB_DB_PORT={{ .Values.database.postgres.port }}
+    MB_DB_DBNAME={{ .Values.database.postgres.dbname }}
+    MB_DB_USER={{ .Values.database.postgres.username }}
+    {{- if .Values.database.postgres.ssl }}
+    MB_DB_SSL=true
+    MB_DB_SSL_MODE={{ .Values.database.postgres.sslMode }}
+    {{- end }}
+  {{- else }}
+  database-config: |
+    # H2 Database Configuration (Development)
+    MB_DB_TYPE=h2
+    MB_DB_FILE=/metabase-data/metabase.db
+  {{- end }}
+  {{- if .Values.redis.enabled }}
+  redis-config: |
+    # Redis Configuration
+    MB_REDIS_HOST={{ .Values.redis.host | default (printf "%s-redis-master" (include "metabase-agpl.fullname" .)) }}
+    MB_REDIS_PORT={{ .Values.redis.port }}
+    {{- if .Values.redis.password }}
+    MB_REDIS_PASSWORD={{ .Values.redis.password }}
+    {{- end }}
+    MB_REDIS_DB={{ .Values.redis.database }}
+    MB_REDIS_TIMEOUT={{ .Values.redis.timeout }}
+  {{- end }}
