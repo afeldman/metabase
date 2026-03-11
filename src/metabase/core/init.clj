@@ -59,6 +59,8 @@
    [metabase.setup.init]
    [metabase.sql-tools.init]
    [metabase.sso.init]
+   [metabase.integrations.sso.init]
+   [metabase.integrations.mcp.init]
    [metabase.store-api.init]
    [metabase.sync.init]
    [metabase.system.init]
