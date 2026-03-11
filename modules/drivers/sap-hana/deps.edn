@@ -1,0 +1,19 @@
+{:paths
+ ["src" "resources"]
+
+ :deps
+ {com.sap.cloud.db.jdbc/ngdbc {:mvn/version "2.21.24"}}}
+
+;; Hinweis: Der SAP HANA JDBC Treiber (ngdbc.jar) ist nicht in öffentlichen
+;; Maven Repositories verfüglich. Er muss manuell heruntergeladen und
+;; im lokalen Maven Repository installiert werden:
+;;
+;; mvn install:install-file \
+;;   -Dfile=ngdbc.jar \
+;;   -DgroupId=com.sap.cloud.db.jdbc \
+;;   -DartifactId=ngdbc \
+;;   -Dversion=2.21.24 \
+;;   -Dpackaging=jar
+;;
+;; Alternativ kann der Treiber auch in das Projektverzeichnis gelegt und
+;; mit :local/root referenziert werden.

@@ -1,0 +1,70 @@
+info:
+  name: Metabase SAP HANA Driver
+  version: 1.0.0-SNAPSHOT
+  description: Allows Metabase to connect to SAP HANA databases.
+dependencies:
+  - class: com.sap.db.jdbc.Driver
+    message: >
+      Metabase requires the SAP HANA JDBC driver (ngdbc.jar) in order to connect to SAP HANA databases.
+      Please download it from the SAP Software Download Center or your SAP HANA installation.
+      See https://help.sap.com/docs/SAP_HANA_PLATFORM/f1b440ded6144a54ada97ff95dac7adf/7cab593774474f2f8db335710b2f5c50.html for more details.
+driver:
+  name: sap-hana
+  display-name: SAP HANA
+  lazy-load: true
+  parent: sql-jdbc
+  connection-properties:
+    - group:
+        container-style: ["grid", "3fr 1fr"]
+        fields:
+          - host
+          - merge:
+              - port
+              - placeholder: 30015
+    - name: database
+      display-name: Database name
+      placeholder: System database name (e.g., SYSTEMDB or tenant database name)
+    - merge:
+        - user
+        - required: true
+    - merge:
+        - password
+        - required: true
+    - name: schema
+      display-name: Schema (optional)
+      placeholder: Default schema to use
+    - name: encrypt
+      display-name: Use SSL/TLS encryption
+      type: boolean
+      default: true
+    - name: validateCertificate
+      display-name: Validate server certificate
+      type: boolean
+      default: true
+      visible-if:
+        encrypt: true
+    - name: hostnameInCertificate
+      display-name: Hostname in certificate (optional)
+      placeholder: Used for certificate validation
+      visible-if:
+        encrypt: true
+    - name: keyStore
+      display-name: Client keystore path (optional)
+      placeholder: /path/to/client/keystore.p12
+      visible-if:
+        encrypt: true
+    - name: keyStorePassword
+      display-name: Client keystore password
+      type: secret
+      secret-kind: password
+      required: false
+      visible-if:
+        encrypt: true
+    - ssh-tunnel
+    - advanced-options-start
+    - default-advanced-options
+init:
+  - step: load-namespace
+    namespace: metabase.driver.sap-hana
+  - step: register-jdbc-driver
+    class: com.sap.db.jdbc.Driver
