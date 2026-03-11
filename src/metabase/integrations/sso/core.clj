@@ -1,3 +1,7 @@
+;; Copyright (c) 2024 Metabase contributors
+;; This file is part of Metabase, licensed under the GNU Affero General Public License v3.
+;; See the LICENSE-AGPL.txt file in the root directory for details.
+
 (ns metabase.integrations.sso.core
   "Generic SSO integration core protocol and settings.
   Supports OIDC and SAML 2.0 backends via multimethod dispatch."
